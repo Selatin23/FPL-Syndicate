@@ -208,22 +208,21 @@ st.markdown(
         --fpl-radius-sm: 10px;
     }
 
-    /* Цифры одной ширины: колонки очков перестают «плясать» при смене тура */
-    div[data-testid="stDataFrame"],
+    /* Цифры одной ширины — только для обычного текста в разметке.
+       Таблицы сюда не берём: они рисуются на canvas, а внутри живут
+       иконки сортировки, которым нельзя трогать настройки шрифта. */
     [data-testid="stMetricValue"],
     .status-metric .val,
     .fpl-chip {
         font-variant-numeric: tabular-nums;
-        font-feature-settings: "tnum" 1;
     }
 
-    /* Типографика: системный стек, одинаковый на iOS/Android/десктопе.
-       Внешних шрифтов намеренно нет — лишний запрос и мигание текста. */
-    html, body, [class*="st-"], .stApp {
-        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
-                     Roboto, "Helvetica Neue", Arial, sans-serif;
-        -webkit-font-smoothing: antialiased;
-    }
+    /* Типографика.
+       Шрифт НЕ переопределяем через CSS: иконки Streamlit — это лигатуры
+       шрифта Material Symbols (в элементе лежит слово «visibility»,
+       «arrow_drop_down»), и любое правило вроде [class*="st-"] сбивает им
+       шрифт — вместо значков проступают сами слова. Шрифт меняется только
+       штатно, через [theme] font в .streamlit/config.toml. */
     h1, h2, h3, .fpl-banner h1 { letter-spacing: -0.015em; }
 
     /* Компактные отступы — для телефонов */
