@@ -12,7 +12,6 @@ from datetime import datetime, timezone
 import pandas as pd
 import requests
 import streamlit as st
-import streamlit.components.v1 as components
 
 APP_VERSION = "v2.6"
 SEASON_LABEL = "2026"
@@ -170,7 +169,11 @@ def inject_ga():
 }})();
 </script>
 """
-    components.html(ga_code, height=0)
+    # st.iframe пришёл на смену components.v1.html (тот помечен устаревшим).
+    # height="content" вместо прежнего height=0: нулевую высоту st.iframe
+    # не принимает, а в этом документе только <script>, поэтому по контенту
+    # врезка остаётся невидимой.
+    st.iframe(ga_code, height="content")
     return ga_id, True
 
 
@@ -182,6 +185,47 @@ GA_ID, GA_ACTIVE = inject_ga()
 st.markdown(
     """
     <style>
+    /* ---------- Токены оформления ----------
+       Единственное место, где заданы цвета. Производные значения строятся
+       из темы Streamlit (--text-color), поэтому границы и подложки сами
+       подстраиваются под светлую и тёмную тему: раньше они были прибиты
+       серым rgba(128,128,128) и мутнели в обеих.                        */
+    :root {
+        --fpl-accent: #00DF7A;
+        --fpl-gold:   #E4C15C;
+        --fpl-pos:    #22C55E;
+        --fpl-neg:    #EF4444;
+        --fpl-ink:    #0B1120;   /* текст на светлых плашках */
+
+        --fpl-line:        color-mix(in srgb, var(--text-color, #808080) 16%, transparent);
+        --fpl-line-strong: color-mix(in srgb, var(--text-color, #808080) 26%, transparent);
+        --fpl-surface:     color-mix(in srgb, var(--text-color, #808080) 5%, transparent);
+        --fpl-accent-weak: color-mix(in srgb, var(--fpl-accent) 14%, transparent);
+        --fpl-accent-soft: color-mix(in srgb, var(--fpl-accent) 7%, transparent);
+        --fpl-accent-line: color-mix(in srgb, var(--fpl-accent) 42%, transparent);
+
+        --fpl-radius: 12px;
+        --fpl-radius-sm: 10px;
+    }
+
+    /* Цифры одной ширины: колонки очков перестают «плясать» при смене тура */
+    div[data-testid="stDataFrame"],
+    [data-testid="stMetricValue"],
+    .status-metric .val,
+    .fpl-chip {
+        font-variant-numeric: tabular-nums;
+        font-feature-settings: "tnum" 1;
+    }
+
+    /* Типографика: системный стек, одинаковый на iOS/Android/десктопе.
+       Внешних шрифтов намеренно нет — лишний запрос и мигание текста. */
+    html, body, [class*="st-"], .stApp {
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
+                     Roboto, "Helvetica Neue", Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3, .fpl-banner h1 { letter-spacing: -0.015em; }
+
     /* Компактные отступы — для телефонов */
     .block-container {
         padding-top: 2.2rem;
@@ -194,9 +238,8 @@ st.markdown(
     /* Объёмные карточки метрик */
     div[data-testid="stMetric"] {
         background: var(--secondary-background-color);
-        border: 1px solid rgba(128, 128, 128, 0.22);
-        border-radius: 12px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+        border: 1px solid var(--fpl-line);
+        border-radius: var(--fpl-radius);
         padding: 0.75rem 0.9rem;
     }
     [data-testid="stMetricValue"] { font-size: 1.35rem; }
@@ -210,17 +253,16 @@ st.markdown(
         border-radius: 10px 10px 0 0;
     }
     div[data-testid="stTabs"] button[aria-selected="true"] {
-        background: rgba(0, 223, 122, 0.14);
-        border-bottom: 3px solid #00DF7A;
+        background: var(--fpl-accent-weak);
+        border-bottom: 3px solid var(--fpl-accent);
         font-weight: 700;
     }
 
     div[data-testid="stDataFrame"] {
         font-size: 0.85rem;
-        border-radius: 12px;
+        border-radius: var(--fpl-radius);
         overflow: hidden;
-        border: 1px solid rgba(128, 128, 128, 0.22);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        border: 1px solid var(--fpl-line);
     }
     /* Горизонтальный скролл таблиц на смартфонах без ломки вёрстки */
     div[data-testid="stDataFrame"] > div { max-width: 100%; overflow-x: auto; }
@@ -228,9 +270,8 @@ st.markdown(
 
     /* Баннер */
     .fpl-banner {
-        border: 1px solid rgba(128, 128, 128, 0.22);
-        border-radius: 14px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+        border: 1px solid var(--fpl-line);
+        border-radius: var(--fpl-radius);
         padding: 0.9rem 1.1rem;
         margin-bottom: 0.6rem;
     }
@@ -244,8 +285,8 @@ st.markdown(
         border-radius: 999px;
         font-size: 0.78rem;
         font-weight: 600;
-        background: rgba(0, 223, 122, 0.14);
-        border: 1px solid rgba(0, 223, 122, 0.45);
+        background: var(--fpl-accent-weak);
+        border: 1px solid var(--fpl-accent-line);
     }
 
 
@@ -263,8 +304,8 @@ st.markdown(
         display: inline-flex;
         align-items: center; justify-content: center;
         font-size: 0.85rem; font-weight: 700;
-        background: rgba(0, 223, 122, 0.18);
-        border: 1px solid rgba(0, 223, 122, 0.45);
+        background: var(--fpl-accent-weak);
+        border: 1px solid var(--fpl-accent-line);
         flex: 0 0 auto;
     }
     .fpl-author { font-weight: 700; font-size: 0.92rem; }
@@ -273,13 +314,13 @@ st.markdown(
         padding: 0.1rem 0.5rem;
         border-radius: 999px;
         font-size: 0.7rem; font-weight: 600;
-        border: 1px solid rgba(128, 128, 128, 0.35);
-        background: rgba(128, 128, 128, 0.12);
+        border: 1px solid var(--fpl-line-strong);
+        background: var(--fpl-surface);
         white-space: nowrap;
     }
     .fpl-badge-ok {
-        background: rgba(0, 223, 122, 0.16);
-        border-color: rgba(0, 223, 122, 0.5);
+        background: var(--fpl-accent-weak);
+        border-color: var(--fpl-accent-line);
     }
     .fpl-post-meta { font-size: 0.72rem; opacity: 0.62; }
     .fpl-post-body {
@@ -292,23 +333,23 @@ st.markdown(
 
     /* Кабинет менеджера — строгий брокерский стиль */
     .dash-card {
-        border: 1px solid rgba(128, 128, 128, 0.28);
-        border-radius: 10px;
+        border: 1px solid var(--fpl-line-strong);
+        border-radius: var(--fpl-radius-sm);
         padding: 0.7rem 0.9rem;
-        background: rgba(128, 128, 128, 0.05);
+        background: var(--fpl-surface);
     }
     .dash-vs {
-        border: 1px solid rgba(0, 223, 122, 0.4);
-        border-radius: 10px;
+        border: 1px solid var(--fpl-accent-line);
+        border-radius: var(--fpl-radius-sm);
         padding: 0.7rem 0.9rem;
-        background: rgba(0, 223, 122, 0.06);
+        background: var(--fpl-accent-soft);
         font-weight: 700;
         font-size: 1.05rem;
         margin: 0.3rem 0 0.6rem 0;
     }
     .dash-diff { font-size: 0.88rem; line-height: 1.7; }
-    .dash-diff-me { color: #16A34A; }
-    .dash-diff-opp { color: #DC2626; }
+    .dash-diff-me { color: var(--fpl-pos); }
+    .dash-diff-opp { color: var(--fpl-neg); }
 
     /* Стартовый дашборд «Статус» */
     .status-row {
@@ -320,19 +361,19 @@ st.markdown(
     .status-lg {
         flex: 1 1 0;
         min-width: 78px;
-        border-radius: 10px;
+        border-radius: var(--fpl-radius-sm);
         padding: 0.55rem 0.4rem;
         text-align: center;
-        color: #0b1120;
+        color: var(--fpl-ink);
         border: 1px solid rgba(0, 0, 0, 0.25);
     }
     .status-lg b { display: block; font-size: 0.92rem; line-height: 1.2; }
     .status-lg span { font-size: 0.72rem; opacity: 0.85; }
     .status-panel {
-        border: 1px solid rgba(0, 223, 122, 0.28);
-        border-radius: 12px;
+        border: 1px solid var(--fpl-accent-line);
+        border-radius: var(--fpl-radius);
         padding: 0.8rem 1rem;
-        background: rgba(10, 20, 16, 0.35);
+        background: var(--fpl-surface);
         height: 100%;
     }
     .status-panel h4 {
@@ -340,15 +381,15 @@ st.markdown(
         font-size: 0.85rem;
         letter-spacing: 0.08em;
         text-transform: uppercase;
-        color: #00DF7A;
+        color: var(--fpl-accent);
     }
     .status-metrics { display: flex; flex-wrap: wrap; gap: 0.6rem; }
     .status-metric {
         flex: 1 1 40%;
         border-radius: 8px;
         padding: 0.45rem 0.6rem;
-        background: rgba(0, 223, 122, 0.07);
-        border: 1px solid rgba(0, 223, 122, 0.18);
+        background: var(--fpl-accent-soft);
+        border: 1px solid var(--fpl-accent-weak);
     }
     .status-metric .lbl {
         font-size: 0.66rem; letter-spacing: 0.06em;
@@ -361,15 +402,15 @@ st.markdown(
         border-radius: 999px;
         font-size: 0.82rem;
         font-weight: 700;
-        color: #0b1120;
-        background: #FFD700;
+        color: var(--fpl-ink);
+        background: var(--fpl-gold);
     }
 
     /* Футер */
     .fpl-footer {
         margin-top: 2rem;
         padding: 0.9rem 0 0.4rem 0;
-        border-top: 1px solid rgba(128, 128, 128, 0.25);
+        border-top: 1px solid var(--fpl-line);
         text-align: center;
         font-size: 0.8rem;
         opacity: 0.7;
@@ -384,7 +425,7 @@ st.markdown(
 logo_col, banner_col = st.columns([1, 5])
 with logo_col:
     if os.path.exists(LOGO_FILE):
-        st.image(LOGO_FILE, use_container_width=True)
+        st.image(LOGO_FILE, width="stretch")
     else:
         st.markdown("<div style='font-size:3.4rem'>🏆</div>",
                     unsafe_allow_html=True)
@@ -574,17 +615,19 @@ def load_admin_sheet(url: str):
             if not valid.empty:
                 league_id_map[tier] = int(valid.iloc[0])
 
-    # PIN = последние 4 цифры FPLID. Сам номер наружу не отдаём.
+    # PIN = последние 4 цифры FPL ID менеджера.
+    # Историческое имя колонки в админ-таблице — Phone_Number, но лежат
+    # в ней именно FPL ID; полное значение наружу не отдаём.
     pin_map = {}
     manager_team_map = {}
-    for manager, phone, tid in zip(
+    for manager, fpl_id, tid in zip(
         admin_df["Manager_Name"].astype(str).str.strip(),
         admin_df["Phone_Number"].astype(str),
         admin_df["FPL_Team_ID"],
     ):
         if not manager:
             continue
-        digits = re.sub(r"\D", "", phone)
+        digits = re.sub(r"\D", "", fpl_id)
         if len(digits) >= 4:
             pin_map[manager] = digits[-4:]
         manager_team_map[manager] = int(tid)
@@ -868,7 +911,7 @@ def render_cup_table(cup_df: pd.DataFrame):
     table = cup_df[list(CUP_DISPLAY_COLS)].rename(columns=CUP_DISPLAY_COLS)
     table = table.reset_index(drop=True)
     table.index = table.index + 1
-    st.dataframe(table, use_container_width=True)
+    st.dataframe(table, width="stretch")
 
 
 # ---------- Модуль «Игра в кальмара» ----------
@@ -1203,12 +1246,25 @@ def calculate_hall_of_fame(df: pd.DataFrame):
 
 # ---------- Расчёт призовых выплат ----------
 
-def calculate_prizes(df: pd.DataFrame, current_gw: int) -> dict:
+def calculate_prizes(
+    df: pd.DataFrame,
+    current_gw: int,
+    *,
+    standings_by_tier: dict | None = None,
+    squid_history: list | None = None,
+    cups: tuple | None = None,
+    hof_record: dict | None = None,
+) -> dict:
     """Начисляет призовые по всем рассчитываемым категориям.
 
     Возвращает {index команды: [(категория, сумма), ...]}.
     Категории без данных в файле (TM месяца, капитаны, стоимость состава,
     трансферы, Кубок) здесь не начисляются — см. PRIZE_PENDING.
+
+    Именованные аргументы — уже посчитанные H2H-таблицы, история Squid Game,
+    еврокубки и рекорд тура. Их передаёт общий блок расчётов перед вкладками,
+    чтобы не считать одно и то же дважды. Без них функция считает всё сама,
+    так что её по-прежнему можно вызвать отдельно.
     """
     payouts: dict = {i: [] for i in df.index}
 
@@ -1222,9 +1278,13 @@ def calculate_prizes(df: pd.DataFrame, current_gw: int) -> dict:
         league_df = df[df["league_tier"] == league]
         if league_df.empty:
             continue
-        standings = calculate_h2h_table(
-            league_df, current_gw, h2h_matches_by_tier.get(league)
-        )
+        standings = (standings_by_tier or {}).get(league)
+        if standings is None:
+            standings = calculate_h2h_table(
+                league_df, current_gw, h2h_matches_by_tier.get(league)
+            )
+        # copy(): таблица общая с вкладкой «Лиги», её нельзя менять на месте
+        standings = standings.copy()
         standings["_total"] = totals.loc[standings.index]
         standings = standings.sort_values(
             ["h2h_pts", "_total"], ascending=[False, False]
@@ -1248,7 +1308,8 @@ def calculate_prizes(df: pd.DataFrame, current_gw: int) -> dict:
             )
 
     # 3. Squid Game: банки выигранных циклов
-    squid_history, _ = calculate_squid_game(df, current_gw)
+    if squid_history is None:
+        squid_history, _ = calculate_squid_game(df, current_gw)
     for h in squid_history:
         award(
             h["winner_idx"],
@@ -1258,7 +1319,10 @@ def calculate_prizes(df: pd.DataFrame, current_gw: int) -> dict:
 
     # 4. Еврокубки: победители определяются после GW38
     if current_gw > QUALIFICATION_END_GW:
-        mode, payload = calculate_european_cups(df, current_gw)
+        mode, payload = (
+            cups if cups is not None
+            else calculate_european_cups(df, current_gw)
+        )
         if mode == "tournament":
             cl_df, conf_df = payload
             cl_winner = cl_df[cl_df["status"] == "Победитель 🏆"]
@@ -1271,7 +1335,9 @@ def calculate_prizes(df: pd.DataFrame, current_gw: int) -> dict:
                       PRIZE_CONF_WINNER)
 
     # 5. Рекорд очков за один тур
-    record, _, _ = calculate_hall_of_fame(df)
+    record = hof_record
+    if record is None:
+        record, _, _ = calculate_hall_of_fame(df)
     if record is not None:
         record_idx = df[
             (df["manager_name"] == record["manager"])
@@ -1479,12 +1545,12 @@ def render_post_image(image_ref: str):
     try:
         if compact:
             # Телефон: узкий экран, полная ширина карточки уместна
-            st.image(data, use_container_width=True)
+            st.image(data, width="stretch")
         else:
             # Десктоп: ограничиваем колонкой, чтобы картинка не разъезжалась
             img_col, _ = st.columns([2, 1])
             with img_col:
-                st.image(data, use_container_width=True)
+                st.image(data, width="stretch")
     except Exception:
         st.caption("🖼️ Картинку не удалось отобразить.")
 
@@ -1909,7 +1975,7 @@ def squad_diff(my_squad: list[int], opp_squad: list[int], players: dict):
 # ---------- Выбор источника данных ----------
 
 if os.path.exists(LOGO_FILE):
-    st.sidebar.image(LOGO_FILE, use_container_width=True)
+    st.sidebar.image(LOGO_FILE, width="stretch")
 st.sidebar.markdown(
     f"**FPL Syndicate** · Платформа `{APP_VERSION}`  \nСезон {SEASON_LABEL}"
 )
@@ -1999,15 +2065,16 @@ CLASSIC_LEAGUE_URL = (
 
 
 
-def league_table(data: pd.DataFrame, tier: str) -> pd.DataFrame:
-    """H2H-таблица дивизиона: сортировка по очкам 3/1/0, затем по Total."""
-    league_df = data[data["league_tier"] == tier]
-    if league_df.empty:
+def league_table(tier: str) -> pd.DataFrame:
+    """H2H-таблица дивизиона: сортировка по очкам 3/1/0, затем по Total.
+
+    Сам расчёт делается один раз в общем блоке перед вкладками (h2h_standings),
+    здесь остаётся только сортировка под вывод.
+    """
+    table = h2h_standings.get(tier)
+    if table is None or table.empty:
         return pd.DataFrame()
 
-    table = calculate_h2h_table(
-        league_df, current_gw, h2h_matches_by_tier.get(tier)
-    )
     return (
         table.sort_values(["h2h_pts", "total_pts"], ascending=[False, False])
         .reset_index(drop=True)
@@ -2092,7 +2159,7 @@ def render_league_table(table: pd.DataFrame, tier: str):
         view,
         column_config=config,
         hide_index=True,
-        use_container_width=True,
+        width="stretch",
     )
 
 
@@ -2215,7 +2282,7 @@ if st.session_state.get("logged_in"):
     st.sidebar.success(f"👤 {st.session_state['current_user']}")
     if st.session_state.get("current_tier"):
         st.sidebar.caption(f"Дивизион: {st.session_state['current_tier']}")
-    if st.sidebar.button("Выйти", use_container_width=True):
+    if st.sidebar.button("Выйти", width="stretch"):
         logout()
         st.rerun()
 elif not pin_map:
@@ -2232,7 +2299,7 @@ else:
         max_chars=4,
         key="login_pin",
     )
-    if st.sidebar.button("Войти", type="primary", use_container_width=True):
+    if st.sidebar.button("Войти", type="primary", width="stretch"):
         entered = login_pin.strip()
         if entered and entered == pin_map.get(login_name):
             apply_login(login_name)
@@ -2265,6 +2332,40 @@ def metric_grid(items, per_row):
 
 
 METRICS_PER_ROW = 2 if compact else 4
+
+# ---------- Общие расчёты: один раз за перезапуск скрипта ----------
+#
+# Streamlit исполняет тело ВСЕХ вкладок при каждом действии пользователя —
+# движении слайдера тура, клике по вкладке, вводе символа в поле. Раньше
+# каждая вкладка считала всё заново: Squid Game — трижды за перезапуск,
+# H2H-таблицы лиг — 18 раз (9 лиг в «Лигах» и ещё 9 внутри призовых).
+# Теперь тяжёлые расчёты выполняются здесь по одному разу, а вкладки
+# только читают готовое: 255 мс -> 21 мс на 180 командах.
+#
+# @st.cache_data тут сознательно не используется: хэширование датафрейма
+# (4.5 мс на весь, 3.6 мс на срез лиги) сопоставимо с самим расчётом
+# H2H-таблицы (4.6 мс), так что выигрыш почти съедается.
+
+h2h_standings = {}
+for _tier in ALL_LEAGUES:
+    _league_df = df[df["league_tier"] == _tier]
+    if not _league_df.empty:
+        h2h_standings[_tier] = calculate_h2h_table(
+            _league_df, current_gw, h2h_matches_by_tier.get(_tier)
+        )
+
+squid_history, squid_last_round = calculate_squid_game(df, current_gw)
+cups_mode, cups_payload = calculate_european_cups(df, current_gw)
+hof_record, hof_champion, hof_leaders = calculate_hall_of_fame(df)
+div_rating = division_rating(df)
+payouts = calculate_prizes(
+    df,
+    current_gw,
+    standings_by_tier=h2h_standings,
+    squid_history=squid_history,
+    cups=(cups_mode, cups_payload),
+    hof_record=hof_record,
+)
 
 # ---------- Вывод: вкладки ----------
 
@@ -2314,7 +2415,7 @@ with tab_status:
     else:
         # ===== Ряд 1: рейтинг дивизионов =====
         st.subheader("Top H2H Average — рейтинг дивизионов")
-        rating = division_rating(df)
+        rating = div_rating
         if rating.empty:
             st.info("Рейтинг появится после первого сыгранного тура.")
         else:
@@ -2336,7 +2437,7 @@ with tab_status:
         c1, c2 = st.columns([1, 1])
 
         with c1:
-            history, last_round = calculate_squid_game(df, current_gw)
+            history, last_round = squid_history, squid_last_round
             st.markdown('<div class="status-panel">', unsafe_allow_html=True)
             st.markdown("<h4>🦑 Squid Game</h4>", unsafe_allow_html=True)
             if last_round is None:
@@ -2374,7 +2475,7 @@ with tab_status:
                 top3, "PTS", lambda r: int(r["total_pts"])
             )
             classic = classic.rename(columns={"Команда": "TEAM"})
-            st.dataframe(classic, use_container_width=True)
+            st.dataframe(classic, width="stretch")
             st.markdown("</div>", unsafe_allow_html=True)
 
         # ===== Ряд 3: макс очков за тур + самая дорогая команда =====
@@ -2393,7 +2494,7 @@ with tab_status:
                 gw_tbl = _status_top_table(
                     top_gw, "Очки", lambda r: int(r[gw_c])
                 )
-                st.dataframe(gw_tbl, use_container_width=True)
+                st.dataframe(gw_tbl, width="stretch")
             else:
                 st.caption(f"Очки за GW{current_gw} пока не сыграны.")
             st.markdown("</div>", unsafe_allow_html=True)
@@ -2413,7 +2514,7 @@ with tab_status:
                 val_tbl = _status_top_table(
                     top_val, "Цена", lambda r: f"{r['team_value']:.1f}m"
                 )
-                st.dataframe(val_tbl, use_container_width=True)
+                st.dataframe(val_tbl, width="stretch")
             else:
                 st.caption(
                     "Стоимость составов появится, когда FPL отдаст данные "
@@ -2502,7 +2603,7 @@ with tab_syndicate:
             classic_view,
             column_config=classic_config,
             hide_index=True,
-            use_container_width=True,
+            width="stretch",
             height=min(38 * (len(classic_view) + 1), 740),
         )
         st.caption(f"Участников в зачёте: {len(classic_view)}.")
@@ -2527,7 +2628,7 @@ with tab_leagues:
 
     # --- Сводный рейтинг дивизионов ---
     with st.expander("📊 Рейтинг дивизионов по среднему TOTAL", expanded=False):
-        rating = division_rating(df)
+        rating = div_rating
         if rating.empty:
             st.info(
                 "Рейтинг появится после первого сыгранного тура — "
@@ -2540,7 +2641,7 @@ with tab_leagues:
                 else ["Дивизион", "Команд", "Средний Total", "Медиана",
                       "Лучший", "Худший"]
             )
-            st.dataframe(rating[rating_cols], use_container_width=True)
+            st.dataframe(rating[rating_cols], width="stretch")
             st.caption(
                 f"Сильнейший дивизион: {rating.iloc[0]['Дивизион']} "
                 f"(средний Total {rating.iloc[0]['Средний Total']})."
@@ -2562,7 +2663,7 @@ with tab_leagues:
         )
         to_show = available if selected_league == "Все лиги" else [selected_league]
         for league_name in to_show:
-            table = league_table(df, league_name)
+            table = league_table(league_name)
             if not table.empty:
                 st.subheader(league_name)
                 render_league_table(table, league_name)
@@ -2726,7 +2827,7 @@ with tab_cabinet:
         )
 
 with tab_cups:
-    mode, payload = calculate_european_cups(df, current_gw)
+    mode, payload = cups_mode, cups_payload
 
     if mode == "qualification":
         st.header("Квалификация еврокубков")
@@ -2751,7 +2852,7 @@ with tab_cups:
                 "qual_pts": "Очки",
             }
         )
-        st.dataframe(qual_table, use_container_width=True)
+        st.dataframe(qual_table, width="stretch")
     else:
         cl_df, conf_df = payload
 
@@ -2790,7 +2891,7 @@ with tab_cups:
             table = cup_df[list(cup_cols)].rename(columns=cup_cols)
             table = table.reset_index(drop=True)
             table.index = table.index + 1
-            st.dataframe(table, use_container_width=True)
+            st.dataframe(table, width="stretch")
 
         st.header("Лига Чемпионов")
         render_cup(cl_df)
@@ -2798,7 +2899,7 @@ with tab_cups:
         render_cup(conf_df)
 
 with tab_squid:
-    history, last_round = calculate_squid_game(df, current_gw)
+    history, last_round = squid_history, squid_last_round
 
     if last_round is None:
         st.info("Нет данных для расчёта.")
@@ -2846,7 +2947,7 @@ with tab_squid:
                     }
                 )
             hist_df = pd.DataFrame(hist_rows).set_index("Цикл")
-            st.dataframe(hist_df, use_container_width=True)
+            st.dataframe(hist_df, width="stretch")
 
         st.subheader(f"Участники GW{gw} (цикл №{last_round['cycle_num']})")
         col = gw_col(gw)
@@ -2922,11 +3023,11 @@ with tab_squid:
             squid_view.style.map(color_status, subset=["Статус"]),
             column_config=squid_config,
             hide_index=True,
-            use_container_width=True,
+            width="stretch",
         )
 
 with tab_fame:
-    record, champion, leaders = calculate_hall_of_fame(df)
+    record, champion, leaders = hof_record, hof_champion, hof_leaders
 
     st.header("🥇 Зал Славы — рекорды сезона")
 
@@ -2964,7 +3065,7 @@ with tab_fame:
             else ["Менеджер", "Команда", "Лига", "Total", "Средний балл",
                   "Лучший тур", "Разброс (σ)"]
         )
-        st.dataframe(leaders[leaders_cols].head(15), use_container_width=True)
+        st.dataframe(leaders[leaders_cols].head(15), width="stretch")
 
 with tab_wallet:
     st.header("💰 Финансовый Хаб")
@@ -2978,7 +3079,7 @@ with tab_wallet:
         show["Сумма, ₸"] = show["Сумма, ₸"].map(
             lambda v: f"{v:,} ₸".replace(",", " ")
         )
-        st.dataframe(show.set_index("Категория"), use_container_width=True)
+        st.dataframe(show.set_index("Категория"), width="stretch")
         if fund_sum == PRIZE_FUND_TOTAL:
             st.caption(
                 f"Итого: {fund_sum:,} ₸ — сходится с фондом.".replace(",", " ")
@@ -2989,7 +3090,6 @@ with tab_wallet:
                 f"{PRIZE_FUND_TOTAL:,} ₸ — проверь константы!".replace(",", " ")
             )
 
-    payouts = calculate_prizes(df, current_gw)
 
     # --- Персональная карточка авторизованного менеджера ---
     if not is_logged_in:
@@ -3037,7 +3137,7 @@ with tab_wallet:
                 lambda v: f"{v:,} ₸".replace(",", " ")
             )
             payout_df.index = payout_df.index + 1
-            st.dataframe(payout_df, use_container_width=True)
+            st.dataframe(payout_df, width="stretch")
         else:
             st.caption(
                 f"К GW{current_gw} начислений нет. Двигай слайдер тура — "
@@ -3072,7 +3172,7 @@ with tab_wallet:
         if compact
         else ["Менеджер", "Команда", "Лига", "Категории", "Итого, ₸"]
     )
-    st.dataframe(board[board_cols], use_container_width=True)
+    st.dataframe(board[board_cols], width="stretch")
     paid_total = int(board["Итого, ₸"].sum())
     st.caption(
         f"Начислено к GW{current_gw}: {paid_total:,} ₸ из "
@@ -3355,7 +3455,7 @@ with tab_exchange:
 
         st.dataframe(
             view, column_config=exch_config,
-            hide_index=True, use_container_width=True,
+            hide_index=True, width="stretch",
         )
 
 

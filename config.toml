@@ -1,0 +1,13 @@
+# Тема приложения. Задаёт базовые цвета Streamlit, на которые опираются
+# токены --fpl-* в app.py: границы и подложки строятся из textColor, поэтому
+# при смене палитры достаточно поправить этот файл и блок :root в app.py.
+
+[theme]
+base = "dark"
+primaryColor = "#00DF7A"              # акцент: активная вкладка, кнопки, слайдер
+backgroundColor = "#0C1210"           # фон страницы
+secondaryBackgroundColor = "#141C18"  # карточки метрик, боковая панель
+textColor = "#E9F0EB"
+
+[browser]
+gatherUsageStats = false
