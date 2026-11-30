@@ -1971,6 +1971,117 @@ def squad_diff(my_squad: list[int], opp_squad: list[int], players: dict):
     return fmt(mine), fmt(theirs)
 
 
+# ---------- Живые очки идущего тура ----------
+#
+# В entry/{id}/history/ очки за тур появляются только по мере его обработки,
+# поэтому во время тура они отстают от сайта FPL (там видно 64, в истории — 18).
+# Живой счёт собираем сами из двух источников:
+#   event/{gw}/live/             — очки каждого игрока прямо сейчас, 1 запрос;
+#   entry/{id}/event/{gw}/picks/ — состав команды, заморожен дедлайном.
+# Очки команды = сумма по стартовым с множителем капитана минус штраф за
+# трансферы — ровно так же, как считает FPL.
+#
+# ВАЖНО: цифра приблизительная. Автозамены вышедших из состава игроков и
+# окончательные бонусные баллы FPL начисляет только при закрытии тура,
+# поэтому расхождение в несколько очков во время тура — норма.
+
+LIVE_POINTS_TTL = 120    # очки игроков меняются по ходу матчей
+LIVE_PICKS_TTL = 3600    # составы после дедлайна уже не меняются
+
+
+@st.cache_data(ttl=300)
+def fetch_live_gw() -> int | None:
+    """Номер тура, который идёт сейчас и ещё не закрыт. Иначе None.
+
+    data_checked=true означает, что FPL начислил бонусы и зафиксировал тур —
+    с этого момента история отдаёт финальные очки и живой расчёт не нужен.
+    """
+    try:
+        resp = requests.get(f"{FPL_BASE_URL}/bootstrap-static/", timeout=10)
+        resp.raise_for_status()
+        events = resp.json().get("events", [])
+        for event in events:
+            if event.get("is_current") and not event.get("data_checked"):
+                return int(event["id"])
+    except Exception:
+        return None
+    return None
+
+
+@st.cache_data(ttl=LIVE_POINTS_TTL)
+def fetch_live_element_points(gw: int) -> dict:
+    """{id игрока: очки за тур} из event/{gw}/live/."""
+    try:
+        resp = requests.get(f"{FPL_BASE_URL}/event/{gw}/live/", timeout=25)
+        resp.raise_for_status()
+        elements = resp.json().get("elements", [])
+    except Exception:
+        # Любой сбой — не беда: откатываемся на очки из истории
+        return {}
+    points = {}
+    for element in elements:
+        if element.get("id") is None:
+            continue
+        stats = element.get("stats") or {}
+        points[int(element["id"])] = int(stats.get("total_points") or 0)
+    return points
+
+
+@st.cache_data(ttl=LIVE_PICKS_TTL)
+def fetch_entry_picks(team_ids: tuple, gw: int) -> dict:
+    """{team_id: ([(игрок, множитель), ...], штраф за трансферы)}.
+
+    Множитель 0 — скамейка, 1 — основа, 2 — капитан, 3 — Triple Captain.
+    """
+    def one(team_id):
+        session = _fpl_session()
+        try:
+            resp = session.get(
+                f"{FPL_BASE_URL}/entry/{team_id}/event/{gw}/picks/", timeout=15
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception:
+            return team_id, None
+        picks = [
+            (int(p["element"]), int(p.get("multiplier") or 0))
+            for p in data.get("picks", [])
+            if p.get("element") is not None
+        ]
+        cost = int(
+            (data.get("entry_history") or {}).get("event_transfers_cost") or 0
+        )
+        return team_id, (picks, cost)
+
+    squads = {}
+    if not team_ids:
+        return squads
+    with concurrent.futures.ThreadPoolExecutor(
+        max_workers=FPL_MAX_WORKERS
+    ) as executor:
+        for team_id, result in executor.map(one, team_ids):
+            if result is not None:
+                squads[team_id] = result
+    return squads
+
+
+def live_team_points(team_ids, gw: int) -> dict:
+    """{team_id: живые очки за тур}. Пустой словарь, если данных нет."""
+    element_points = fetch_live_element_points(gw)
+    if not element_points:
+        return {}
+    squads = fetch_entry_picks(tuple(int(t) for t in team_ids), gw)
+    scores = {}
+    for team_id, (picks, transfer_cost) in squads.items():
+        scored = sum(
+            element_points.get(element, 0) * multiplier
+            for element, multiplier in picks
+            if multiplier > 0
+        )
+        scores[team_id] = scored - transfer_cost
+    return scores
+
+
 # ---------- Выбор источника данных ----------
 
 if os.path.exists(LOGO_FILE):
@@ -2030,6 +2141,29 @@ else:
 if df.empty:
     st.stop()
 
+# Идущий тур пересчитываем живыми очками: история FPL по нему отстаёт
+live_gw = fetch_live_gw()
+live_scores = {}
+if live_gw:
+    # Живой счёт — надстройка над историей. Если он почему-то не собрался,
+    # приложение должно продолжить работать на данных из истории, а не упасть.
+    try:
+        with st.spinner(f"Считаю живые очки GW{live_gw}..."):
+            live_scores = live_team_points(df["team_id"].tolist(), live_gw)
+        if live_scores:
+            live_col = gw_col(live_gw)
+            mapped = df["team_id"].map(live_scores)
+            base = df[live_col] if live_col in df.columns else 0
+            df[live_col] = pd.to_numeric(
+                mapped.fillna(base), errors="coerce"
+            ).fillna(0).astype(int)
+    except Exception as e:
+        live_scores = {}
+        st.warning(
+            f"Живые очки GW{live_gw} посчитать не удалось ({e}). "
+            "Показаны очки из истории FPL — они обновятся после закрытия тура."
+        )
+
 # Игровой тур: слайдер 1–38, по умолчанию — последний тур в данных.
 # Управляет и фазой еврокубков, и раундом «Игры в кальмара».
 auto_gw = detect_current_gw(df)
@@ -2038,6 +2172,14 @@ current_gw = st.sidebar.slider(
     min_value=1,
     max_value=38,
     value=min(max(auto_gw, 1), 38),
+)
+
+# Смотрим ли сейчас тур, который ещё идёт
+live_view = bool(live_scores) and current_gw == live_gw
+LIVE_NOTE = (
+    f"⚡ GW{live_gw} ещё идёт: очки живые и обновляются по ходу матчей. "
+    "Автозамены и окончательные бонусы FPL начислит при закрытии тура, "
+    "поэтому цифры могут сдвинуться на несколько баллов."
 )
 
 # Статус сезона берём напрямую из FPL API
@@ -2408,6 +2550,8 @@ def _status_top_table(frame, value_col, value_fmt):
 with tab_status:
     st.header("📊 Статус")
     st.caption(f"Сводка по состоянию на GW{current_gw}.")
+    if live_view:
+        st.info(LIVE_NOTE)
 
     if df.empty:
         st.info("Данных пока нет — дашборд заполнится после старта сезона.")
@@ -2530,6 +2674,8 @@ with tab_syndicate:
         f"[ID {CLASSIC_LEAGUE_ID}]({CLASSIC_LEAGUE_URL}). "
     )
     st.caption(f"Фишки: {CHIP_LEGEND}")
+    if live_view:
+        st.info(LIVE_NOTE)
 
     if df.empty:
         st.info("Данных пока нет — таблица заполнится после старта сезона.")
@@ -2608,6 +2754,9 @@ with tab_syndicate:
         st.caption(f"Участников в зачёте: {len(classic_view)}.")
 
 with tab_leagues:
+    if live_view:
+        st.info(LIVE_NOTE)
+
     if h2h_matches_by_tier:
         calendar_note = (
             f"Реальные матчи FPL по {ADMIN_LEAGUE_ID_COL} из админ-таблицы "
